@@ -45,6 +45,7 @@ import {
   type KiroToolSpec,
   type KiroUserInputMessage,
   normalizeMessages,
+  normalizeToolUseId,
   splitSystemMessages,
   parseToolArgs,
   TOOL_RESULT_LIMIT,
@@ -366,7 +367,7 @@ export function streamKiro(
               currentToolResults.push({
                 content: [{ text: truncate(getContentText(m), TOOL_RESULT_LIMIT) }],
                 status: trm.isError ? "error" : "success",
-                toolUseId: trm.toolCallId,
+                toolUseId: normalizeToolUseId(trm.toolCallId),
               });
               if (Array.isArray(trm.content)) {
                 for (const c of trm.content) {
@@ -388,7 +389,7 @@ export function streamKiro(
               currentToolResults.push({
                 content: [{ text: truncate(getContentText(m), TOOL_RESULT_LIMIT) }],
                 status: trm.isError ? "error" : "success",
-                toolUseId: trm.toolCallId,
+                toolUseId: normalizeToolUseId(trm.toolCallId),
               });
               if (Array.isArray(trm.content)) {
                 for (const c of trm.content) {

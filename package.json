@@ -38,5 +38,8 @@
     "@types/node": "^26.0.1",
     "jiti": "^2.7.0",
     "typescript": "^6.0.3"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts"
   }
 }
