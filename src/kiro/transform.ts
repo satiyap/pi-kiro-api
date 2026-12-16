@@ -7,6 +7,7 @@
 // preceding user message to satisfy alternation without synthetic padding —
 // the padding used to cause echo-loop bugs downstream.
 
+import { createHash } from "node:crypto";
 import type {
   ImageContent,
   Message,
@@ -78,14 +79,51 @@ export function splitSystemMessages(
   };
 }
 
-/** Drop assistant messages that ended in error/aborted — partial turns
- *  shouldn't be replayed. */
+const KIRO_TOOL_USE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+export function normalizeToolUseId(toolUseId: string): string {
+  if (KIRO_TOOL_USE_ID.test(toolUseId)) return toolUseId;
+  const digest = createHash("sha256").update(toolUseId).digest("hex").slice(0, 59);
+  return `call_${digest}`;
+}
+
+function normalizeAssistantToolUseIds(msg: Message): Message {
+  if (msg.role !== "assistant" || !Array.isArray(msg.content)) return msg;
+  let changed = false;
+  const content = msg.content.map((block) => {
+    if (block.type !== "toolCall") return block;
+    const id = normalizeToolUseId(block.id);
+    if (id === block.id) return block;
+    changed = true;
+    return { ...block, id };
+  });
+  return changed ? { ...msg, content } : msg;
+}
+
+function normalizeToolResult(msg: ToolResultMessage): ToolResultMessage {
+  const toolCallId = normalizeToolUseId(msg.toolCallId);
+  return toolCallId === msg.toolCallId ? msg : { ...msg, toolCallId };
+}
+
 export function normalizeMessages(messages: Message[]): Message[] {
-  return messages.filter(
-    (msg) =>
-      msg.role !== "assistant" ||
-      (msg.stopReason !== "error" && msg.stopReason !== "aborted"),
-  );
+  const removedToolUseIds = new Set<string>();
+  const complete = messages.filter((msg) => {
+    if (msg.role !== "assistant") return true;
+    if (msg.stopReason !== "error" && msg.stopReason !== "aborted") return true;
+    if (Array.isArray(msg.content)) {
+      for (const block of msg.content) {
+        if (block.type === "toolCall") removedToolUseIds.add(block.id);
+      }
+    }
+    return false;
+  });
+
+  return complete.flatMap((msg) => {
+    if (msg.role === "toolResult") {
+      return removedToolUseIds.has(msg.toolCallId) ? [] : [normalizeToolResult(msg)];
+    }
+    return [normalizeAssistantToolUseIds(msg)];
+  });
 }
 
 // ---- Kiro wire format --------------------------------------------------
